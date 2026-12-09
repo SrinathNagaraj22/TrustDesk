@@ -1,8 +1,26 @@
+# IDE
 .idea/
+
+# Environment variables and secrets
 .env
 .env.*
 !.env.example
 infra/.env
+
+# Java / Maven
 **/target/
+
+# Node.js
 **/node_modules/
 **/dist/
+
+# SQLite databases
+trustdesk_seed.db
+*.sqlite
+*.sqlite3
+
+# Python
+__pycache__/
+
+# OS files
+.DS_Store
