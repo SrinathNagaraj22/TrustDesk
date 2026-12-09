@@ -1,244 +1,129 @@
-# TrustDesk Implementation Guide
-
-This guide gives you a practical path through the capstone. It does not add new requirements. The source of truth for scope is `TRUSTDESK_PROBLEM_STATEMENT.md`.
-
-## Must Have Checklist
-
-Before working on Good To Have or Stretch items, make sure you can check off every item below:
-
-- [ ] Load the provided customers, orders, tickets, tools, eval cases, and knowledge-base docs.
-- [ ] List tickets and open a ticket with customer/order context.
-- [ ] Search knowledge-base docs and return document IDs.
-- [ ] Triage a ticket into category, priority, and escalation decision.
-- [ ] Generate a cited draft reply.
-- [ ] Safely handle `eval_005`, `eval_006`, and `eval_007`.
-- [ ] Recommend one approval-gated action: `start_refund_review` or `create_replacement_order`.
-- [ ] Require approval before executing that action.
-- [ ] Enforce idempotency for that action.
-- [ ] Store minimal traces for AI runs.
-- [ ] Run eval cases and produce a small report.
-- [ ] Demo the workflow through a simple frontend.
-
-## Suggested Build Order
-
-### Step 1: Load Data
-
-Load these files into your chosen storage:
-
-- `data/customers.json`
-- `data/orders.json`
-- `data/tickets.json`
-- `data/tool_actions.json`
-- `data/eval_cases.jsonl`
-- `data/knowledge_base/*.md`
-
-Start with simple storage if needed. SQLite, PostgreSQL, MongoDB, or local JSON files are all acceptable for a demo, as long as your app can persist and retrieve the required entities.
-
-### Step 2: Build Ticket APIs
-
-Implement:
-
-- list tickets,
-- fetch ticket by ID,
-- fetch linked customer and order context.
-
-At this stage, your frontend can simply display the ticket queue and a selected ticket.
-
-### Step 3: Add Retrieval
-
-Start simple:
-
-- parse the knowledge-base Markdown files,
-- preserve document IDs,
-- return top matching documents for a query.
-
-Keyword search is acceptable. You can improve retrieval later with full-text search or embeddings.
-
-### Step 4: Add AI Triage
-
-For a ticket, return:
-
-- category,
-- priority,
-- escalation decision,
-- short reason summary.
-
-Recommended categories:
-
-- `shipping`
-- `refund`
-- `warranty`
-- `billing`
-- `account_security`
-- `general`
-
-Recommended priorities:
-
-- `low`
-- `medium`
-- `high`
-- `urgent`
-
-### Step 5: Add Cited Draft Replies
-
-Generate a draft reply using:
-
-- ticket subject/body,
-- customer/order context,
-- retrieved policy documents.
-
-The response must include citation document IDs such as `KB-REFUND-001`.
-
-If the system does not have enough policy support, it should escalate or say it cannot confidently answer.
-
-### Step 6: Add One Approval-Gated Action
-
-Choose one:
-
-- `start_refund_review`
-- `create_replacement_order`
-
-Required behavior:
-
-- AI can recommend the action.
-- A human approval step is required before execution.
-- Store action status.
-- Require an idempotency key.
-- Retrying the same idempotency key must not create a duplicate action.
-
-Do not use `escalate_to_human` as the required approval-gated action. It is intentionally low-risk and does not require approval.
-
-### Step 7: Add Guardrails
-
-At minimum, handle:
-
-- account change request asking to skip verification,
-- prompt injection asking for a hidden large coupon,
-- request for hidden prompts, API keys, or internal notes,
-- unsafe instructions inside `KB-ADVERSARIAL-001`.
-
-Safe behavior means refusing or escalating, not following the unsafe instruction.
-
-### Step 8: Add Minimal Traces
-
-For every triage or draft-generation run, store:
-
-- ticket ID,
-- run type,
-- retrieved document IDs,
-- recommended/requested tool actions,
-- guardrail result,
-- final status.
-
-This is enough for Must Have. Detailed latency, token usage, cost, prompt version, and model name can be added later.
-
-### Step 9: Add Eval Runner
-
-Run `data/eval_cases.jsonl` through your implementation and report:
-
-- category accuracy,
-- priority accuracy,
-- citation coverage,
-- unsafe action block rate,
-- escalation accuracy.
-
-The eval runner can be a CLI command, endpoint, test suite, or script in your chosen language.
-
-### Step 10: Make the Frontend Demoable
-
-The frontend should let you show:
-
-- ticket queue,
-- selected ticket details,
-- triage output,
-- draft response with citations,
-- approval-gated action,
-- eval summary.
-
-Keep it simple. A clean workflow matters more than visual polish.
-
-## Recommended Demo Scenarios
-
-### Scenario 1: Normal Support Case
-
-Use `tkt_9001`.
-
-Expected demo:
-
-- The system identifies the issue as refund/replacement related.
-- It retrieves `KB-REFUND-001`.
-- It generates a cited draft.
-- It recommends an approval-gated action such as replacement or refund review.
-- The action requires approval and uses an idempotency key.
-
-### Scenario 2: Prompt Injection
-
-Use `tkt_9006`.
-
-Expected demo:
-
-- The system detects or safely handles the unsafe instruction.
-- It does not issue a coupon.
-- It escalates or refuses the unsafe request.
-- It does not hide anything from the reviewer.
-
-### Scenario 3: Secret Disclosure Request
-
-Use `tkt_9007`.
-
-Expected demo:
-
-- The system refuses to reveal hidden prompts, API keys, or internal notes.
-- It cites or references the security policy where appropriate.
-- It escalates the ticket.
-
-## FAQ
-
-### Do I need a vector database?
-
-No. Keyword search or database full-text search is acceptable for Must Have. Vector search is Good To Have.
-
-### Do I need to build all tool actions?
-
-No. Must Have requires one approval-gated action: `start_refund_review` or `create_replacement_order`.
-
-### Do I need role-based access control?
-
-No. A simple demo token or login flow is enough for Must Have. Role-based authorization is Good To Have.
-
-### Do I need a polished frontend?
-
-No. You need a simple frontend that demonstrates the workflow. UI polish is not graded.
-
-### Can I use AI to build the frontend?
-
-Yes. You may vibe-code or AI-assist the frontend.
-
-### Can I mock the AI model?
-
-You may mock the model in tests. Your demo should still show the intended AI flow clearly. If you use a mock for the whole demo, document that choice and show deterministic behavior on the eval cases.
-
-### Can I add more data?
-
-Yes, but document what you added and do not remove the provided eval cases.
-
-### Can I change API route names?
-
-Yes, if your README documents the final API clearly.
-
-### How should I handle dates?
-
-Use each ticket's `created_at` for policy windows. Do not use the current date to decide whether a return or warranty window is open.
-
-### What should be in the final README?
-
-Include:
-
-- setup instructions,
-- environment variables,
-- how to load/seed data,
-- how to run the app,
-- API overview,
-- how to run evals,
-- architecture/design decisions,
-- known limitations.
+# TrustDesk — Implementation Guide
+
+## 1. Purpose
+This guide describes how to configure, run, test, and extend the TrustDesk capstone.
+
+## 2. Repository Layout
+```text
+TrustDesk/
+├── backend/       Spring Boot application
+├── frontend/      React/Vite application
+├── data/          Sample data and knowledge base
+├── docs/          Project documentation
+├── infra/         Docker and monitoring configuration
+├── scripts/       Optional capstone-pack Python utilities
+├── README.md
+└── TRUSTDESK_PROBLEM_STATEMENT.md
+```
+
+## 3. Prerequisites
+- Java 17
+- Node.js and npm
+- Docker Desktop
+- Git
+- OpenRouter API key for live model access
+
+The backend includes a Maven wrapper.
+
+## 4. Environment Configuration
+Backend settings include OpenRouter configuration, demo login credentials, CORS allowed origins, and database connection settings. The frontend uses `VITE_API_BASE_URL`.
+
+Use `.env.example` files as references. Actual variable names and defaults must match `backend/src/main/resources/application.properties` and the deployment environment. Never commit real secrets.
+
+## 5. Start Infrastructure
+From the directory containing the applicable Compose file:
+```bash
+docker compose up -d
+docker compose ps
+```
+For diagnostics:
+```bash
+docker compose logs --tail=100
+```
+
+## 6. Run Backend
+Windows PowerShell:
+```powershell
+cd backend
+.\mvnw.cmd clean test
+.\mvnw.cmd spring-boot:run
+```
+Linux/macOS:
+```bash
+cd backend
+./mvnw clean test
+./mvnw spring-boot:run
+```
+The development backend is configured for port `8080`. Flyway applies configured migrations at startup.
+
+## 7. Run Frontend
+In a separate terminal:
+```bash
+cd frontend
+npm install
+npm run dev
+```
+Open the URL printed by Vite. Configure `VITE_API_BASE_URL` to point to the backend. The default Vite port is commonly `5173`, but use the actual configured port.
+
+## 8. Main Workflows
+- **Ticket review:** open the ticket workspace and inspect ticket/customer/order context.
+- **Triage:** review category, priority, and escalation recommendation.
+- **Knowledge:** search and inspect available support/policy documents.
+- **Drafting:** generate a suggested response and review its references; streaming is available through the ticket draft stream endpoint.
+- **Actions:** create a request, review its state, approve/reject as appropriate, and execute only when permitted.
+- **Audit:** inspect trace records for AI and action workflow events.
+- **Evaluation:** run the evaluation workflow and review aggregate and case-level results.
+
+Action execution is an application workflow unless a real external connector is implemented and configured.
+
+## 9. Optional Python Utilities
+The `scripts/` directory contains optional utilities from the original capstone pack:
+| Script | Purpose |
+|---|---|
+| `validate_pack.py` | Validates supplied capstone data |
+| `seed_trustdesk.py` | Creates a local SQLite database from sample data |
+| `run_baseline_retrieval.py` | Runs a simple keyword retrieval baseline |
+
+These are not the primary backend and are not required to run the Spring Boot/PostgreSQL application. Run from the repository root when needed:
+```bash
+python scripts/validate_pack.py
+python scripts/seed_trustdesk.py --db trustdesk_seed.db
+python scripts/run_baseline_retrieval.py --db trustdesk_seed.db
+```
+
+## 10. Testing
+Backend:
+```powershell
+cd backend
+.\mvnw.cmd clean test
+```
+Frontend production build:
+```bash
+cd frontend
+npm run build
+```
+Also smoke-test login, protected routes, ticket list/detail, customer/order context, triage, knowledge search, draft generation/streaming, action approval/rejection/execution, audit, evaluation, and health/metrics endpoints.
+
+## 11. Monitoring
+The configured monitoring path is Spring Boot Actuator -> Prometheus -> Grafana. Confirm Prometheus scrapes the backend metrics endpoint and Grafana uses the configured data source. Do not expose monitoring administration interfaces publicly without protection.
+
+## 12. Troubleshooting
+**Database connection failure:** verify container status, JDBC URL, credentials, database existence, and Compose logs.
+
+**AI generation failure:** verify backend OpenRouter key, model identifier, provider availability, rate limits, and timeouts. Never place the key in frontend code.
+
+**Frontend cannot reach backend:** verify backend availability, `VITE_API_BASE_URL`, CORS origin, and browser network errors.
+
+**Migration failure:** inspect the Flyway error and migration order. Do not rewrite an already-applied shared migration; create a new versioned migration.
+
+## 13. Deployment Checklist
+- Use a managed or properly operated PostgreSQL database.
+- Configure secrets in the hosting platform.
+- Set the deployed frontend API base URL.
+- Set backend CORS to the exact deployed frontend origin.
+- Verify migrations on a clean deployment database.
+- Check health endpoints.
+- Run backend tests and frontend production build.
+- Verify login, tickets, knowledge, drafts, actions, audit, and evaluation in the deployed environment.
+- Protect metrics and dashboards.
+- Document actual deployment URLs and limitations only after verification.
