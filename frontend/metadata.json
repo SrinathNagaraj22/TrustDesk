@@ -1,0 +1,6 @@
+{
+  "name": "TrustDesk",
+  "description": "AI-powered customer support operations platform with policy-grounded drafting, human approval controls, and decision traceability.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

@@ -1,0 +1,8 @@
+.idea/
+.env
+.env.*
+!.env.example
+infra/.env
+**/target/
+**/node_modules/
+**/dist/

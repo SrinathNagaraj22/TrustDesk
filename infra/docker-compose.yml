@@ -1,0 +1,73 @@
+services:
+
+  postgres:
+    image: postgres:18
+    container_name: trustdesk-postgres
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: trustdesk
+      POSTGRES_USER: trustdesk
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-trustdesk_dev_password}
+
+    ports:
+      - "5432:5432"
+
+    volumes:
+      - trustdesk_postgres_data:/var/lib/postgresql
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustdesk -d trustdesk"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  prometheus:
+    image: prom/prometheus:v3.2.1
+    container_name: trustdesk-prometheus
+    restart: unless-stopped
+
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+    command:
+      - "--config.file=/etc/prometheus/prometheus.yml"
+      - "--storage.tsdb.path=/prometheus"
+      - "--web.enable-lifecycle"
+
+    ports:
+      - "9090:9090"
+
+    volumes:
+      - ./monitoring/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - prometheus_data:/prometheus
+
+    depends_on:
+      - postgres
+
+  grafana:
+    image: grafana/grafana:11.5.2
+    container_name: trustdesk-grafana
+    restart: unless-stopped
+
+    environment:
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:-change_this_grafana_password}
+      GF_USERS_ALLOW_SIGN_UP: "false"
+
+    ports:
+      - "3001:3000"
+
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards:ro
+
+    depends_on:
+      - prometheus
+
+volumes:
+
+  trustdesk_postgres_data:
+  prometheus_data:
+  grafana_data:
