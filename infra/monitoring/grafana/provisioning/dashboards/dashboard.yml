@@ -1,0 +1,13 @@
+apiVersion: 1
+
+providers:
+
+  - name: TrustDesk
+    orgId: 1
+    folder: TrustDesk
+    type: file
+    disableDeletion: true
+    editable: true
+
+    options:
+      path: /var/lib/grafana/dashboards

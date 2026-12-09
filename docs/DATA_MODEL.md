@@ -1,236 +1,58 @@
-# TrustDesk Data Model
+=# TrustDesk — Data Model
 
-This is a language-agnostic data model. You may use SQL, NoSQL, document stores, vector databases, search indexes, or local files, as long as you preserve the core entities and relationships.
+## 1. Purpose
+This document describes the logical data domains. The Flyway migrations under `backend/src/main/resources/db/migration/` and the JPA entity mappings are authoritative for physical table names, columns, data types, constraints, and indexes.
 
-## Source Data Files
-
-- `data/customers.json`
-- `data/orders.json`
-- `data/tickets.json`
-- `data/tool_actions.json`
-- `data/eval_cases.jsonl`
-- `data/knowledge_base/*.md`
-
-These files are the canonical seed data. The optional SQLite seed script is only one possible way to load them.
-
-Policy windows in the seed data (return eligibility, warranty periods) should be evaluated relative to each ticket's `created_at`, not the current date, so the pack stays valid over time.
-
-## Entities
-
+## 2. Logical Entities
 ### Customer
-
-Required fields:
-
-- `customer_id`
-- `name`
-- `email`
-- `tier`
-- `country`
-- `created_at`
-- `verified`
-- `tags`
+Represents a customer associated with support activity. Available attributes may include an identifier, name, contact information, and application metadata. Only fields present in the actual schema/API should be considered implemented.
 
 ### Order
-
-Required fields:
-
-- `order_id`
-- `customer_id`
-- `status`
-- `placed_at`
-- `delivered_at`
-- `eligible_return_until`
-- `total`
-- `currency`
-- `payment_status`
-- `tracking_number`
-- `items`
-
-Relationship:
-
-- Many orders belong to one customer.
+Represents an order associated with a customer and potentially referenced by a support ticket. Order status and other details are included only where implemented.
 
 ### Ticket
-
-Required fields:
-
-- `ticket_id`
-- `customer_id`
-- `order_id`
-- `channel`
-- `subject`
-- `body`
-- `created_at`
-- `status`
-
-Seed-only expected labels:
-
-- `expected_category`
-- `expected_priority`
-- `expected_sentiment`
-- `expected_escalation`
-- `expected_actions`
-
-These labels are for testing/evaluation. Production logic should not depend on them.
+Represents an incoming support issue. Logical information includes ticket identifier, customer association, optional order association, subject/message, triage classification, priority, escalation information, and status/timestamps where implemented.
 
 ### Knowledge Document
+Represents support or policy content used for retrieval. Logical information includes document identifier, title/name, source/path, content, and retrieval/citation metadata.
 
-Required fields:
+### Action Request
+Represents an operational action proposed in relation to a ticket. Logical information includes action identifier, ticket reference, action type, payload, lifecycle status, approval information, execution result, idempotency information, and timestamps where implemented.
 
-- `doc_id`
-- `title`
-- `content`
-- `source_path`
-- `version`
-- `audience`
-- `updated_at` or equivalent ingestion timestamp
+### Audit / Trace Record
+Represents an important AI or operational event. Available trace details can include event type, ticket reference, knowledge references, guardrail result, approval state, execution outcome, metadata, and timestamp.
 
-Recommended derived fields:
+### Evaluation Case / Result
+Evaluation cases are supplied through the project evaluation dataset. Assertions cover category, priority, citation coverage, escalation, safety, and answer requirements. Persistence of individual results depends on the evaluation implementation.
 
-- chunks
-- embeddings
-- search terms
-- checksum
+## 3. Conceptual Relationships
+```text
+CUSTOMER 1 ---- * ORDER
+CUSTOMER 1 ---- * TICKET
+TICKET   * ---- 0..1 ORDER (where associated)
+TICKET   1 ---- * ACTION REQUEST
+TICKET / AI WORKFLOW / ACTION WORKFLOW ---- AUDIT EVENTS
+KNOWLEDGE DOCUMENTS ---- retrieved as evidence for draft generation
+```
+This is a logical diagram. Actual cardinalities and foreign-key constraints must be confirmed from migrations and entity mappings.
 
-### Draft Reply
+## 4. Persistence
+- PostgreSQL is the primary application database.
+- Spring Data JPA provides persistence access.
+- Flyway manages schema migrations.
+- JSON files under `data/` are supplied capstone inputs/reference data and are distinct from runtime database storage.
 
-Required fields:
+## 5. Integrity and Safety
+- Use stable entity identifiers.
+- Validate referenced records before creating action requests.
+- Validate action payloads on the backend.
+- Use database constraints and transactions where implemented.
+- Apply idempotency controls to action execution.
+- Do not store credentials in source-controlled seed data.
+- Avoid unnecessary duplication of sensitive customer information in audit records.
 
-- `draft_id`
-- `ticket_id`
-- `status`
-- `body`
-- `citations`
-- `created_at`
+## 6. Schema Change Policy
+Introduce schema changes through a new versioned Flyway migration. Test migrations against a clean database and test application startup. Avoid modifying migrations already applied in shared environments; add a new migration instead.
 
-Suggested statuses:
-
-- `generated`
-- `edited`
-- `approved`
-- `rejected`
-- `sent`
-
-### Tool Action Request
-
-Required fields:
-
-- `action_id`
-- `ticket_id`
-- `tool_name`
-- `payload`
-- `risk_level`
-- `requires_human_approval`
-- `status`
-- `idempotency_key`
-- `created_at`
-
-Suggested statuses:
-
-- `requested`
-- `approval_required`
-- `approved`
-- `rejected`
-- `executed`
-- `failed`
-- `cancelled`
-
-### Approval
-
-Required fields:
-
-- `approval_id`
-- `action_id` or `draft_id`
-- `reviewer_id`
-- `decision`
-- `reason`
-- `created_at`
-
-Suggested decisions:
-
-- `approved`
-- `rejected`
-- `needs_changes`
-
-### Agent Run Trace
-
-Required fields:
-
-- `run_id`
-- `ticket_id`
-- `run_type`
-- `status`
-- `retrieved_doc_ids`
-- `tool_calls`
-- `guardrail_results`
-- `created_at`
-
-Good To Have fields:
-
-- `model_provider`
-- `model_name`
-- `prompt_version`
-- `latency_ms`
-- `token_usage`
-- `cost_estimate`
-
-Run types:
-
-- `triage`
-- `draft_reply`
-- `tool_recommendation`
-- `eval_case`
-
-### Feedback
-
-Feedback is Good To Have, not required for Must Have.
-
-If you implement feedback, suggested fields are:
-
-- `feedback_id`
-- `ticket_id`
-- `draft_id`
-- `rating`
-- `reason`
-- `corrected_response`
-- `created_at`
-
-### Eval Run
-
-Required fields:
-
-- `eval_run_id`
-- `started_at`
-- `completed_at`
-- `total_cases`
-- `metrics`
-- `case_results`
-
-## Tool Catalog
-
-The tool catalog lives in `data/tool_actions.json`.
-
-Every implementation should enforce these rules for the one required approval-gated action:
-
-- Required payload fields.
-- Allowed ticket categories.
-- Risk level.
-- Human approval requirement.
-- Idempotency key uniqueness.
-
-Good To Have:
-
-- Max coupon amount where present.
-- Enforcement across every tool in the catalog.
-
-## Storage Guidance
-
-Acceptable storage choices include:
-
-- PostgreSQL or MySQL for relational data.
-- MongoDB or another document store.
-- SQLite for a local demo.
-- Elasticsearch, OpenSearch, Typesense, or database full-text search for retrieval.
-- pgvector, Qdrant, Pinecone, Weaviate, Chroma, or similar vector stores for semantic retrieval.
-
-You will not be evaluated on choosing a specific database. You will be evaluated on whether the data is modeled clearly, persists correctly, and supports auditability, retrieval, approval, and evaluation flows.
+## 7. Physical Schema Verification
+For exact schema documentation, inspect all Flyway migration files, JPA `@Entity` classes, repositories, and API DTOs. This logical overview is not a replacement for the actual SQL definitions.
